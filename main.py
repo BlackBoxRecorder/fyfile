@@ -16,15 +16,21 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.status import Status
 
-from translation import TencentService, OpenAIService, load_config
+from translation import (
+    TencentService,
+    OpenAIService,
+    load_config,
+    init_config,
+    get_config_path,
+)
 from translation.backend import TranslationBackend
 
 logger = logging.getLogger(__name__)
 console = Console()
 
 
-def build_arg_parser() -> argparse.ArgumentParser:
-    """Build the command-line argument parser."""
+def build_translate_parser() -> argparse.ArgumentParser:
+    """Build the argument parser for the translate (default) command."""
     parser = argparse.ArgumentParser(
         prog="fyfile",
         description="Translate text files from English to Chinese.",
@@ -68,6 +74,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default="zh",
         help="Target language code (default: zh).",
     )
+    return parser
+
+
+def build_config_parser() -> argparse.ArgumentParser:
+    """Build the argument parser for the 'config' subcommand."""
+    parser = argparse.ArgumentParser(
+        prog="fyfile config",
+        description="Manage fyfile configuration.",
+    )
+    subparsers = parser.add_subparsers(dest="config_action")
+    subparsers.add_parser("init", help="Initialize ~/.fyfile/config.yaml")
     return parser
 
 
@@ -151,9 +168,95 @@ def create_backend(args: argparse.Namespace) -> TranslationBackend:
     return service
 
 
+def handle_config_init() -> None:
+    """Handle the 'fyfile config init' subcommand."""
+    config_path = get_config_path()
+    if config_path is None:
+        console.print(
+            Panel(
+                "[red]Could not determine home directory.[/red]",
+                title="Error",
+                border_style="red",
+            )
+        )
+        sys.exit(1)
+
+    status = init_config(force=False)
+    if status == "created":
+        console.print(
+            Panel(
+                f"[green]✓ Config file created[/green]\n\n  {config_path}",
+                title="Success",
+                border_style="green",
+            )
+        )
+        return
+
+    if status == "exists":
+        from rich.prompt import Confirm
+
+        if Confirm.ask(
+            f"[yellow]Config file already exists:[/yellow] {config_path}\nOverwrite?",
+            default=False,
+        ):
+            overwrite_status = init_config(force=True)
+            if overwrite_status == "created":
+                console.print(
+                    Panel(
+                        f"[green]✓ Config file overwritten[/green]\n\n  {config_path}",
+                        title="Success",
+                        border_style="green",
+                    )
+                )
+            else:
+                console.print(
+                    Panel(
+                        f"[red]Failed to overwrite config file.[/red]\n\n{config_path}",
+                        title="Error",
+                        border_style="red",
+                    )
+                )
+                sys.exit(1)
+        else:
+            console.print(
+                Panel(
+                    "Config file already exists.\nSkipped.",
+                    title="Notice",
+                    border_style="yellow",
+                )
+            )
+        return
+
+    # status == "error"
+    console.print(
+        Panel(
+            f"[red]Failed to create config file.[/red]\n\n{config_path}",
+            title="Error",
+            border_style="red",
+        )
+    )
+    sys.exit(1)
+
+
 def main() -> None:
     """Main entry point for fyfile CLI."""
-    parser = build_arg_parser()
+    # Route subcommands by inspecting argv — only intercept when it is
+    # clearly a config subcommand (not a file named "config").
+    if (
+        len(sys.argv) > 1
+        and sys.argv[1] == "config"
+        and (len(sys.argv) == 2 or sys.argv[2] in ("init", "-h", "--help"))
+    ):
+        config_parser = build_config_parser()
+        config_args = config_parser.parse_args(sys.argv[2:])
+        if config_args.config_action == "init":
+            handle_config_init()
+            return
+        config_parser.print_help()
+        return
+
+    # Default: translation
+    parser = build_translate_parser()
     args = parser.parse_args()
 
     # Validate input file

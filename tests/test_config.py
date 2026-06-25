@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from translation.config import load_config, DEFAULT_CONFIG_TEMPLATE
+from translation.config import load_config, init_config, DEFAULT_CONFIG_TEMPLATE
 
 
 def test_load_valid_config(sample_config_yaml: Path) -> None:
@@ -65,3 +65,69 @@ def test_load_empty_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
 
     result = load_config()
     assert result == {}
+
+
+# ── Tests for init_config() ───────────────────────────────────
+
+
+class TestInitConfig:
+    """Tests for init_config() function."""
+
+    def test_creates_new_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """init_config() creates config file and returns 'created'."""
+        monkeypatch.setattr(Path, "home", lambda: tmp_path)
+        config_path = tmp_path / ".fyfile" / "config.yaml"
+        assert not config_path.exists()
+
+        status = init_config()
+
+        assert status == "created"
+        assert config_path.exists()
+        assert config_path.read_text(encoding="utf-8") == DEFAULT_CONFIG_TEMPLATE
+
+    def test_exists_returns_exists(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """init_config() returns 'exists' when file already present and force=False."""
+        monkeypatch.setattr(Path, "home", lambda: tmp_path)
+        config_dir = tmp_path / ".fyfile"
+        config_dir.mkdir()
+        config_path = config_dir / "config.yaml"
+        original = "custom: config"
+        config_path.write_text(original, encoding="utf-8")
+
+        status = init_config(force=False)
+
+        assert status == "exists"
+        # Content unchanged
+        assert config_path.read_text(encoding="utf-8") == original
+
+    def test_force_overwrites(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """init_config(force=True) overwrites existing file and returns 'created'."""
+        monkeypatch.setattr(Path, "home", lambda: tmp_path)
+        config_dir = tmp_path / ".fyfile"
+        config_dir.mkdir()
+        config_path = config_dir / "config.yaml"
+        config_path.write_text("custom: config", encoding="utf-8")
+
+        status = init_config(force=True)
+
+        assert status == "created"
+        assert config_path.read_text(encoding="utf-8") == DEFAULT_CONFIG_TEMPLATE
+
+    def test_write_failure_returns_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """init_config() returns 'error' when write fails."""
+        monkeypatch.setattr(Path, "home", lambda: tmp_path)
+
+        # Make .fyfile a regular file so mkdir fails
+        (tmp_path / ".fyfile").write_text("")
+
+        status = init_config()
+
+        assert status == "error"

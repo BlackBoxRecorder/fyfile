@@ -7,8 +7,15 @@ from pathlib import Path
 
 import pytest
 
-from main import build_arg_parser, create_backend, main, resolve_openai_provider
-from translation.backend import TranslationBackend
+from main import (
+    build_translate_parser,
+    build_config_parser,
+    create_backend,
+    handle_config_init,
+    main,
+    resolve_openai_provider,
+)
+from translation.config import DEFAULT_CONFIG_TEMPLATE
 from translation.openai import OpenAIService
 from translation.tencent import TencentService
 
@@ -41,15 +48,15 @@ VALID_OPENAI_CONFIG = {
 }
 
 
-# ── Pure unit tests: build_arg_parser ─────────────────────────
+# ── Pure unit tests: argument parsers ─────────────────────────
 
 
-class TestBuildArgParser:
-    """Tests for argument parsing logic."""
+class TestBuildTranslateParser:
+    """Tests for translation argument parsing."""
 
     def test_full_args_parsed_correctly(self) -> None:
         """All parameters are parsed correctly."""
-        parser = build_arg_parser()
+        parser = build_translate_parser()
         args = parser.parse_args([
             "input.txt",
             "-o",
@@ -66,27 +73,37 @@ class TestBuildArgParser:
 
     def test_missing_output_raises(self) -> None:
         """Missing -o causes SystemExit."""
-        parser = build_arg_parser()
+        parser = build_translate_parser()
         with pytest.raises(SystemExit):
             parser.parse_args(["input.txt", "-b", "tencent"])
 
     def test_missing_backend_raises(self) -> None:
         """Missing -b causes SystemExit."""
-        parser = build_arg_parser()
+        parser = build_translate_parser()
         with pytest.raises(SystemExit):
             parser.parse_args(["input.txt", "-o", "out.txt"])
 
     def test_illegal_backend_raises(self) -> None:
         """Illegal -b value causes SystemExit."""
-        parser = build_arg_parser()
+        parser = build_translate_parser()
         with pytest.raises(SystemExit):
             parser.parse_args(["input.txt", "-o", "out.txt", "-b", "invalid"])
 
     def test_model_defaults_to_none(self) -> None:
         """--model defaults to None when not provided."""
-        parser = build_arg_parser()
+        parser = build_translate_parser()
         args = parser.parse_args(["input.txt", "-o", "out.txt", "-b", "openai"])
         assert args.model is None
+
+
+class TestBuildConfigParser:
+    """Tests for config subcommand parsing."""
+
+    def test_config_init_parsed(self) -> None:
+        """'config init' is parsed correctly."""
+        parser = build_config_parser()
+        args = parser.parse_args(["init"])
+        assert args.config_action == "init"
 
 
 # ── Pure unit tests: resolve_openai_provider ──────────────────
@@ -185,6 +202,75 @@ class TestCreateBackend:
         with pytest.raises(SystemExit) as exc_info:
             create_backend(args)
         assert exc_info.value.code == 1
+
+
+# ── Tests for handle_config_init() ────────────────────────────
+
+
+class TestHandleConfigInit:
+    """Tests for the config init subcommand handler."""
+
+    def test_creates_config(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """handle_config_init() creates config file when none exists."""
+        monkeypatch.setattr(Path, "home", lambda: tmp_path)
+        config_path = tmp_path / ".fyfile" / "config.yaml"
+        assert not config_path.exists()
+
+        handle_config_init()
+
+        assert config_path.exists()
+
+    def test_overwrite_existing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """handle_config_init() overwrites when user confirms."""
+        monkeypatch.setattr(Path, "home", lambda: tmp_path)
+        config_dir = tmp_path / ".fyfile"
+        config_dir.mkdir()
+        config_path = config_dir / "config.yaml"
+        config_path.write_text("custom: config", encoding="utf-8")
+
+        # Simulate user answering 'y'
+        monkeypatch.setattr("rich.prompt.Confirm.ask", lambda *a, **kw: True)
+
+        handle_config_init()
+
+        assert config_path.read_text(encoding="utf-8") == DEFAULT_CONFIG_TEMPLATE
+
+    def test_skip_existing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """handle_config_init() skips when user declines overwrite."""
+        monkeypatch.setattr(Path, "home", lambda: tmp_path)
+        config_dir = tmp_path / ".fyfile"
+        config_dir.mkdir()
+        config_path = config_dir / "config.yaml"
+        original = "custom: config"
+        config_path.write_text(original, encoding="utf-8")
+
+        # Simulate user answering 'n'
+        monkeypatch.setattr("rich.prompt.Confirm.ask", lambda *a, **kw: False)
+
+        handle_config_init()
+
+        # Content should be unchanged
+        assert config_path.read_text(encoding="utf-8") == original
+
+    def test_main_routing_creates_config(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """main() with 'config init' argv creates config and does NOT translate."""
+        monkeypatch.setattr(Path, "home", lambda: tmp_path)
+        config_path = tmp_path / ".fyfile" / "config.yaml"
+        assert not config_path.exists()
+
+        monkeypatch.setattr(sys, "argv", ["fyfile", "config", "init"])
+        main()
+
+        assert config_path.exists()
+        assert config_path.read_text(encoding="utf-8") == DEFAULT_CONFIG_TEMPLATE
 
 
 # ── Integration tests: main() ─────────────────────────────────
