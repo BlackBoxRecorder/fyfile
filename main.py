@@ -1,8 +1,10 @@
 """fyfile — Translate text files from English to Chinese.
 
 Usage:
+    fyfile input.txt
+    fyfile input.txt -b tencent
+    fyfile input.txt -o output.txt
     fyfile input.txt -o output.txt -b tencent
-    fyfile input.txt -o output.txt -b openai
     fyfile input.txt -o output.txt -b openai --model deepseek-v4-flash
     fyfile config init
 """
@@ -208,21 +210,21 @@ def translate(
         ),
     ],
     output: Annotated[
-        Path,
+        Path | None,
         typer.Option(
             "-o",
             "--output",
-            help="Path to the output file.",
+            help="Output file path (default: current directory, same name as input; _zh suffix added if same as input).",
         ),
-    ],
+    ] = None,
     backend: Annotated[
         str,
         typer.Option(
             "-b",
             "--backend",
-            help="Translation backend: tencent or openai (DeepSeek).",
+            help="Translation backend: tencent or openai (default: openai).",
         ),
-    ],
+    ] = "openai",
     model: Annotated[
         str | None,
         typer.Option(
@@ -289,6 +291,12 @@ def translate(
             )
         )
         sys.exit(1)
+
+    # Resolve default output path
+    if output is None:
+        output = Path.cwd() / infile.name
+        if output.resolve() == infile.resolve():
+            output = Path.cwd() / f"{infile.stem}_zh{infile.suffix}"
 
     # Read input
     try:

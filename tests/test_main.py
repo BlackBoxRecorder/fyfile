@@ -184,6 +184,104 @@ class TestConfigInit:
         assert config_path.read_text(encoding="utf-8") == DEFAULT_CONFIG_TEMPLATE
 
 
+# ── Default parameter tests ──────────────────────────────
+
+
+class TestDefaultParams:
+    """Tests for default --backend and --output parameter values."""
+
+    def test_help_shows_defaults(self) -> None:
+        """--help output shows default values for --backend and --output."""
+        result = runner.invoke(app, ["translate", "--help"])
+        assert result.exit_code == 0
+        assert "default: openai" in result.stdout
+        assert "current directory" in result.stdout
+
+    def test_backend_default_openai(
+        self, sample_config_yaml: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """create_backend with 'openai' (the new default) returns OpenAIService."""
+        monkeypatch.setenv("DEEPSEEK_API_KEY", "test_key")
+        backend = create_backend("openai")
+        assert isinstance(backend, OpenAIService)
+        assert backend.model == "deepseek-v4-flash"
+
+    def test_output_default_no_conflict(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """When --output omitted and input not in cwd, output goes to cwd."""
+        # Input file in a subdirectory
+        subdir = tmp_path / "sub"
+        subdir.mkdir()
+        infile = subdir / "input.txt"
+        infile.write_text("Hello", encoding="utf-8")
+
+        # Set cwd to tmp_path
+        monkeypatch.setattr(Path, "cwd", lambda: tmp_path)
+
+        # Mock the backend to avoid API calls
+        from unittest.mock import patch
+
+        monkeypatch.setenv("TENCENT_SECRET_ID", "dummy")
+        monkeypatch.setenv("TENCENT_SECRET_KEY", "dummy")
+
+        with patch.object(TencentService, "translate") as mock_translate:
+            mock_translate.return_value = {"translated_text": "你好"}
+            result = runner.invoke(app, ["translate", str(infile), "-b", "tencent"])
+
+        assert result.exit_code == 0
+        expected_output = tmp_path / "input.txt"
+        assert expected_output.exists()
+        assert expected_output.read_text(encoding="utf-8") == "你好"
+
+    def test_output_default_with_conflict(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """When default output would overwrite input, _zh suffix is added."""
+        # Input file directly in cwd
+        monkeypatch.setattr(Path, "cwd", lambda: tmp_path)
+        infile = tmp_path / "input.txt"
+        infile.write_text("Hello", encoding="utf-8")
+
+        monkeypatch.setenv("TENCENT_SECRET_ID", "dummy")
+        monkeypatch.setenv("TENCENT_SECRET_KEY", "dummy")
+
+        from unittest.mock import patch
+
+        with patch.object(TencentService, "translate") as mock_translate:
+            mock_translate.return_value = {"translated_text": "你好"}
+            result = runner.invoke(app, ["translate", str(infile), "-b", "tencent"])
+
+        assert result.exit_code == 0
+        expected_output = tmp_path / "input_zh.txt"
+        assert expected_output.exists()
+        assert expected_output.read_text(encoding="utf-8") == "你好"
+
+    def test_both_defaults(
+        self, tmp_path: Path, sample_config_yaml: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """When both --backend and --output are omitted, defaults apply."""
+        monkeypatch.setenv("DEEPSEEK_API_KEY", "test_key")
+
+        subdir = tmp_path / "sub"
+        subdir.mkdir()
+        infile = subdir / "input.txt"
+        infile.write_text("Hello", encoding="utf-8")
+
+        monkeypatch.setattr(Path, "cwd", lambda: tmp_path)
+
+        from unittest.mock import patch
+
+        with patch.object(OpenAIService, "translate") as mock_translate:
+            mock_translate.return_value = {"translated_text": "你好"}
+            result = runner.invoke(app, ["translate", str(infile)])
+
+        assert result.exit_code == 0
+        expected_output = tmp_path / "input.txt"
+        assert expected_output.exists()
+        assert expected_output.read_text(encoding="utf-8") == "你好"
+
+
 # ── Integration tests: main() ─────────────────────────────────
 
 
