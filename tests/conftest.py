@@ -65,9 +65,6 @@ def sample_config_yaml(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     config_path.write_text(
         """\
 openai:
-  glm:
-    base_url: https://open.bigmodel.cn/api/paas/v4/
-    model: glm-4.7-flash
   deepseek:
     base_url: https://api.deepseek.com/v1/
     model: deepseek-v4-flash

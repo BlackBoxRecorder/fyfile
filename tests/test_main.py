@@ -20,10 +20,6 @@ runner = CliRunner()
 
 VALID_OPENAI_CONFIG = {
     "openai": {
-        "glm": {
-            "base_url": "https://open.bigmodel.cn/api/paas/v4/",
-            "model": "glm-4.7-flash",
-        },
         "deepseek": {
             "base_url": "https://api.deepseek.com/v1/",
             "model": "deepseek-v4-flash",
@@ -37,11 +33,6 @@ VALID_OPENAI_CONFIG = {
 
 class TestResolveOpenaiProvider:
     """Tests for provider resolution from config."""
-
-    def test_resolve_glm(self) -> None:
-        """Returns 'glm' when model matches glm provider."""
-        result = resolve_openai_provider("glm-4.7-flash", VALID_OPENAI_CONFIG)
-        assert result == "glm"
 
     def test_resolve_deepseek(self) -> None:
         """Returns 'deepseek' when model matches deepseek provider."""
@@ -57,7 +48,7 @@ class TestResolveOpenaiProvider:
     def test_openai_not_dict_exits(self) -> None:
         """config['openai'] not a dict causes SystemExit with code 1."""
         with pytest.raises(SystemExit) as exc_info:
-            resolve_openai_provider("glm-4.7-flash", {"openai": "not_a_dict"})
+            resolve_openai_provider("deepseek-v4-flash", {"openai": "not_a_dict"})
         assert exc_info.value.code == 1
 
 
@@ -88,19 +79,18 @@ class TestCreateBackend:
     def test_openai_default_model(
         self, sample_config_yaml: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """OpenAI backend without --model uses default glm-4.7-flash."""
-        monkeypatch.setenv("GLM_API_KEY", "test_key")
-        monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+        """OpenAI backend without --model uses default deepseek-v4-flash."""
+        monkeypatch.setenv("DEEPSEEK_API_KEY", "test_key")
         backend = create_backend("openai")
         assert isinstance(backend, OpenAIService)
-        assert backend.model == "glm-4.7-flash"
+        assert backend.model == "deepseek-v4-flash"
 
     def test_openai_config_auto_created(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """OpenAI backend auto-creates config file and creates service."""
         monkeypatch.setattr(Path, "home", lambda: tmp_path)
-        monkeypatch.setenv("GLM_API_KEY", "test_key")
+        monkeypatch.setenv("DEEPSEEK_API_KEY", "test_key")
 
         config_path = tmp_path / ".fyfile" / "config.yaml"
         assert not config_path.exists()
@@ -111,7 +101,7 @@ class TestCreateBackend:
         assert config_path.exists()
         # Backend should be created successfully
         assert isinstance(backend, OpenAIService)
-        assert backend.model == "glm-4.7-flash"
+        assert backend.model == "deepseek-v4-flash"
 
     def test_openai_config_load_failed_exits(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -228,13 +218,13 @@ class TestMainIntegration:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """main() with openai backend translates Markdown and preserves syntax."""
-        if not os.environ.get("GLM_API_KEY"):
-            pytest.skip("GLM_API_KEY not set")
+        if not os.environ.get("DEEPSEEK_API_KEY"):
+            pytest.skip("DEEPSEEK_API_KEY not set")
         from translation.config import load_config
 
         config = load_config()
-        if not config.get("openai", {}).get("glm", {}).get("base_url"):
-            pytest.skip("OpenAI GLM config not found in config")
+        if not config.get("openai", {}).get("deepseek", {}).get("base_url"):
+            pytest.skip("OpenAI DeepSeek config not found in config")
         output = tmp_path / "out_openai.md"
         result = runner.invoke(
             app,

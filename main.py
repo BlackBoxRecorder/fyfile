@@ -40,14 +40,14 @@ app.add_typer(config_app, name="config")
 
 
 def resolve_openai_provider(model_name: str, config: dict) -> str:
-    """Find the provider key (glm/deepseek) matching the given model name.
+    """Find the provider key (deepseek, etc.) matching the given model name.
 
     Args:
         model_name: The model name from --model argument.
         config: The full configuration dict.
 
     Returns:
-        Provider key string (e.g. "glm", "deepseek").
+        Provider key string (e.g. "deepseek").
 
     Raises:
         SystemExit: If no provider matches the model name.
@@ -220,7 +220,7 @@ def translate(
         typer.Option(
             "-b",
             "--backend",
-            help="Translation backend: tencent or openai (GLM/DeepSeek).",
+            help="Translation backend: tencent or openai (DeepSeek).",
         ),
     ],
     model: Annotated[
@@ -228,7 +228,7 @@ def translate(
         typer.Option(
             "-m",
             "--model",
-            help=f"Model name for openai backend (default: {DEFAULT_MODEL_NAME}).",
+            help=f"Model name for openai backend (default: auto-detected from config, fallback: {DEFAULT_MODEL_NAME}).",
         ),
     ] = None,
     source_lang: Annotated[

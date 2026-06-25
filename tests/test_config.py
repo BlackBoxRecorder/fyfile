@@ -14,7 +14,6 @@ def test_load_valid_config(sample_config_yaml: Path) -> None:
     result = load_config()
     assert isinstance(result, dict)
     assert "openai" in result
-    assert result["openai"]["glm"]["model"] == "glm-4.7-flash"
     assert result["openai"]["deepseek"]["model"] == "deepseek-v4-flash"
 
 

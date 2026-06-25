@@ -1,6 +1,6 @@
 """
 OpenAI-compatible translation service.
-Supports GLM and DeepSeek models via OpenAI-compatible API.
+Supports DeepSeek model via OpenAI-compatible API.
 """
 
 import logging
@@ -25,13 +25,13 @@ CRITICAL RULES:
 
 
 class OpenAIService:
-    """Translation via OpenAI-compatible API (GLM, DeepSeek, etc.)."""
+    """Translation via OpenAI-compatible API (DeepSeek, etc.)."""
 
     def __init__(self, provider: str, config: dict[str, Any] | None = None) -> None:
         """Initialize the service for a specific provider.
 
         Args:
-            provider: Provider key in config.yaml, e.g. "glm" or "deepseek".
+            provider: Provider key in config.yaml, e.g. "deepseek".
             config: Optional pre-loaded config dict. If None, load_config() is called.
         """
         self._provider = provider
