@@ -131,9 +131,9 @@ def create_backend(args: argparse.Namespace) -> TranslationBackend:
     if not config:
         console.print(
             Panel(
-                "[red]Configuration file not found.[/red]\n\n"
-                "Please create ~/.fyfile/config.yaml with model settings.\n"
-                "See documentation for the expected format.",
+                "[red]Failed to load configuration file.[/red]\n\n"
+                "~/.fyfile/config.yaml could not be read or created.\n"
+                "Please check directory permissions and YAML format.",
                 title="Error",
                 border_style="red",
             )
@@ -142,7 +142,7 @@ def create_backend(args: argparse.Namespace) -> TranslationBackend:
 
     model_name = args.model or "glm-4-flash"
     provider = resolve_openai_provider(model_name, config)
-    service = OpenAIService(provider)
+    service = OpenAIService(provider, config=config)
 
     # Override model from CLI if explicitly provided
     if args.model:

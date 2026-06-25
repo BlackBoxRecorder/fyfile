@@ -27,14 +27,16 @@ CRITICAL RULES:
 class OpenAIService:
     """Translation via OpenAI-compatible API (GLM, DeepSeek, etc.)."""
 
-    def __init__(self, provider: str) -> None:
+    def __init__(self, provider: str, config: dict[str, Any] | None = None) -> None:
         """Initialize the service for a specific provider.
 
         Args:
             provider: Provider key in config.yaml, e.g. "glm" or "deepseek".
+            config: Optional pre-loaded config dict. If None, load_config() is called.
         """
         self._provider = provider
-        config = load_config()
+        if config is None:
+            config = load_config()
         openai_config: dict[str, Any] = config.get("openai", {})
         provider_config: dict[str, Any] = openai_config.get(provider, {})
 
@@ -93,7 +95,8 @@ class OpenAIService:
             source=source_label, target=target_lang
         )
 
-        assert self._client is not None, "OpenAIService is not configured"
+        if self._client is None:
+            raise RuntimeError("OpenAIService client is not initialized")
         response = self._client.chat.completions.create(
             model=self._model,
             messages=[

@@ -15,8 +15,18 @@ dependencies = [
     "rich>=15.0.0",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
 [project.scripts]
 fyfile = "main:main"
 
+[tool.pytest.ini_options]
+markers = [
+    "integration: tests that require real API calls and valid credentials",
+]
+testpaths = ["tests"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["."]
+exclude = ["tests", "tests/*"]
