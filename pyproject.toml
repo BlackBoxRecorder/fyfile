@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fyfile"
+version = "0.1.0"
+description = "CLI tool to translate English text files to Chinese via Tencent Cloud or OpenAI-compatible LLMs."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.28.0",
+    "openai>=2.43.0",
+    "pyyaml>=6.0.3",
+    "rich>=15.0.0",
+]
+
+[project.scripts]
+fyfile = "main:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["."]
