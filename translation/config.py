@@ -11,14 +11,15 @@ import yaml
 logger = logging.getLogger(__name__)
 
 # Default config template auto-generated when ~/.fyfile/config.yaml is missing.
+DEFAULT_MODEL_NAME = "glm-4.7-flash"
 DEFAULT_CONFIG_TEMPLATE = """\
 openai:
   glm:
     base_url: https://open.bigmodel.cn/api/paas/v4/
-    model: glm-4-flash
+    model: glm-4.7-flash
   deepseek:
     base_url: https://api.deepseek.com/v1/
-    model: deepseek-chat
+    model: deepseek-v4-flash
 """
 
 

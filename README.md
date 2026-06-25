@@ -30,16 +30,16 @@ Create `~/.fyfile/config.yaml`:
 openai:
   glm:
     base_url: https://open.bigmodel.cn/api/paas/v4/
-    model: glm-4-flash
+    model: glm-4.7-flash
   deepseek:
     base_url: https://api.deepseek.com/v1/
-    model: deepseek-chat
+    model: deepseek-v4-flash
 ```
 
 ```bash
 export GLM_API_KEY=your_key
 fyfile input.txt -o output.txt -b openai
-fyfile input.txt -o output.txt -b openai --model deepseek-chat
+fyfile input.txt -o output.txt -b openai --model deepseek-v4-flash
 ```
 
 ## Options
@@ -49,6 +49,6 @@ fyfile input.txt -o output.txt -b openai --model deepseek-chat
 | `input` | Yes | Input file path (UTF-8) |
 | `-o, --output` | Yes | Output file path |
 | `-b, --backend` | Yes | `tencent` or `openai` |
-| `-m, --model` | No | Model name (openai only, default: glm-4-flash) |
+| `-m, --model` | No | Model name (openai only, default: glm-4.7-flash) |
 | `--source-lang` | No | Source language (default: auto) |
 | `--target-lang` | No | Target language (default: zh) |

@@ -65,7 +65,7 @@ class TestModelManagement:
         monkeypatch.setenv("GLM_API_KEY", "test_key")
         monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
         service = OpenAIService("glm")
-        assert service.model == "glm-4-flash"
+        assert service.model == "glm-4.7-flash"
         service.set_model("custom-model")
         assert service.model == "custom-model"
 
@@ -76,7 +76,7 @@ class TestModelManagement:
         monkeypatch.setenv("DEEPSEEK_API_KEY", "test_key")
         monkeypatch.delenv("GLM_API_KEY", raising=False)
         service = OpenAIService("deepseek")
-        assert service.model == "deepseek-chat"
+        assert service.model == "deepseek-v4-flash"
 
 
 class TestMissingProvider:

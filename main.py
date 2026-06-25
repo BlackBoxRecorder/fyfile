@@ -3,15 +3,17 @@
 Usage:
     fyfile input.txt -o output.txt -b tencent
     fyfile input.txt -o output.txt -b openai
-    fyfile input.txt -o output.txt -b openai --model deepseek-chat
+    fyfile input.txt -o output.txt -b openai --model deepseek-v4-flash
+    fyfile config init
 """
 
-import argparse
 import logging
 import sys
 import time
 from pathlib import Path
+from typing import Annotated
 
+import typer
 from rich.console import Console
 from rich.panel import Panel
 from rich.status import Status
@@ -22,70 +24,19 @@ from translation import (
     load_config,
     init_config,
     get_config_path,
+    DEFAULT_MODEL_NAME,
 )
 from translation.backend import TranslationBackend
 
 logger = logging.getLogger(__name__)
 console = Console()
 
-
-def build_translate_parser() -> argparse.ArgumentParser:
-    """Build the argument parser for the translate (default) command."""
-    parser = argparse.ArgumentParser(
-        prog="fyfile",
-        description="Translate text files from English to Chinese.",
-    )
-    parser.add_argument(
-        "input",
-        type=str,
-        help="Path to the input text file.",
-    )
-    parser.add_argument(
-        "-o",
-        "--output",
-        type=str,
-        required=True,
-        help="Path to the output file.",
-    )
-    parser.add_argument(
-        "-b",
-        "--backend",
-        type=str,
-        required=True,
-        choices=["tencent", "openai"],
-        help="Translation backend: tencent or openai (GLM/DeepSeek).",
-    )
-    parser.add_argument(
-        "-m",
-        "--model",
-        type=str,
-        default=None,
-        help="Model name for openai backend (default: glm-4-flash).",
-    )
-    parser.add_argument(
-        "--source-lang",
-        type=str,
-        default="auto",
-        help="Source language code (default: auto).",
-    )
-    parser.add_argument(
-        "--target-lang",
-        type=str,
-        default="zh",
-        help="Target language code (default: zh).",
-    )
-    return parser
-
-
-def build_config_parser() -> argparse.ArgumentParser:
-    """Build the argument parser for the 'config' subcommand."""
-    parser = argparse.ArgumentParser(
-        prog="fyfile config",
-        description="Manage fyfile configuration.",
-    )
-    subparsers = parser.add_subparsers(dest="config_action")
-    subparsers.add_parser("init", help="Initialize ~/.fyfile/config.yaml")
-    return parser
+app = typer.Typer(
+    help="Translate text files from English to Chinese.",
+    no_args_is_help=True,
+)
+config_app = typer.Typer(help="Manage fyfile configuration.")
+app.add_typer(config_app, name="config")
 
 
 def resolve_openai_provider(model_name: str, config: dict) -> str:
@@ -130,10 +81,10 @@ def resolve_openai_provider(model_name: str, config: dict) -> str:
     sys.exit(1)
 
 
-def create_backend(args: argparse.Namespace) -> TranslationBackend:
+def create_backend(backend: str, model: str | None = None) -> TranslationBackend:
     """Create a translation backend instance based on CLI arguments."""
-    if args.backend == "tencent":
-        if args.model is not None:
+    if backend == "tencent":
+        if model is not None:
             console.print(
                 Panel(
                     "[yellow]Warning: --model is ignored for the tencent backend.[/yellow]",
@@ -157,19 +108,29 @@ def create_backend(args: argparse.Namespace) -> TranslationBackend:
         )
         sys.exit(1)
 
-    model_name = args.model or "glm-4-flash"
+    model_name = model
+    if not model_name:
+        # Derive default model from config so existing user configs work
+        openai_config = config.get("openai", {})
+        if isinstance(openai_config, dict):
+            for provider_conf in openai_config.values():
+                if isinstance(provider_conf, dict) and provider_conf.get("model"):
+                    model_name = provider_conf["model"]
+                    break
+        model_name = model_name or DEFAULT_MODEL_NAME
     provider = resolve_openai_provider(model_name, config)
     service = OpenAIService(provider, config=config)
 
     # Override model from CLI if explicitly provided
-    if args.model:
-        service.set_model(args.model)
+    if model:
+        service.set_model(model)
 
     return service
 
 
-def handle_config_init() -> None:
-    """Handle the 'fyfile config init' subcommand."""
+@config_app.command(name="init")
+def config_init() -> None:
+    """Initialize ~/.fyfile/config.yaml with default template."""
     config_path = get_config_path()
     if config_path is None:
         console.print(
@@ -238,53 +199,65 @@ def handle_config_init() -> None:
     sys.exit(1)
 
 
-def main() -> None:
-    """Main entry point for fyfile CLI."""
-    # Route subcommands by inspecting argv — only intercept when it is
-    # clearly a config subcommand (not a file named "config").
-    if (
-        len(sys.argv) > 1
-        and sys.argv[1] == "config"
-        and (len(sys.argv) == 2 or sys.argv[2] in ("init", "-h", "--help"))
-    ):
-        config_parser = build_config_parser()
-        config_args = config_parser.parse_args(sys.argv[2:])
-        if config_args.config_action == "init":
-            handle_config_init()
-            return
-        config_parser.print_help()
-        return
-
-    # Default: translation
-    parser = build_translate_parser()
-    args = parser.parse_args()
-
-    # Validate input file
-    input_path = Path(args.input)
-    if not input_path.exists():
-        console.print(
-            Panel(
-                f"[red]Input file not found: {args.input}[/red]",
-                title="Error",
-                border_style="red",
-            )
+@app.command()
+def translate(
+    infile: Annotated[
+        Path,
+        typer.Argument(
+            help="Path to the input text file.",
+        ),
+    ],
+    output: Annotated[
+        Path,
+        typer.Option(
+            "-o",
+            "--output",
+            help="Path to the output file.",
+        ),
+    ],
+    backend: Annotated[
+        str,
+        typer.Option(
+            "-b",
+            "--backend",
+            help="Translation backend: tencent or openai (GLM/DeepSeek).",
+        ),
+    ],
+    model: Annotated[
+        str | None,
+        typer.Option(
+            "-m",
+            "--model",
+            help=f"Model name for openai backend (default: {DEFAULT_MODEL_NAME}).",
+        ),
+    ] = None,
+    source_lang: Annotated[
+        str,
+        typer.Option(
+            "--source-lang",
+            help="Source language code (default: auto).",
+        ),
+    ] = "auto",
+    target_lang: Annotated[
+        str,
+        typer.Option(
+            "--target-lang",
+            help="Target language code (default: zh).",
+        ),
+    ] = "zh",
+):
+    """Translate text files from English to Chinese."""
+    # Validate backend
+    if backend not in ("tencent", "openai"):
+        raise typer.BadParameter(
+            "Must be 'tencent' or 'openai'.", param_hint="--backend"
         )
-        sys.exit(1)
-    if not input_path.is_file():
-        console.print(
-            Panel(
-                f"[red]Not a regular file: {args.input}[/red]",
-                title="Error",
-                border_style="red",
-            )
-        )
-        sys.exit(1)
 
     # Create backend
-    backend = create_backend(args)
+    be = create_backend(backend, model)
 
-    if not backend.is_configured:
-        if args.backend == "tencent":
+    if not be.is_configured:
+        if backend == "tencent":
             hint = "Please set TENCENT_SECRET_ID and TENCENT_SECRET_KEY"
         else:
             hint = "Please set the required environment variable and configure ~/.fyfile/config.yaml"
@@ -297,14 +270,33 @@ def main() -> None:
         )
         sys.exit(1)
 
+    # Validate input file (manual check to preserve exit code 1)
+    if not infile.exists():
+        console.print(
+            Panel(
+                f"[red]Input file not found: {infile}[/red]",
+                title="Error",
+                border_style="red",
+            )
+        )
+        sys.exit(1)
+    if not infile.is_file():
+        console.print(
+            Panel(
+                f"[red]Not a regular file: {infile}[/red]",
+                title="Error",
+                border_style="red",
+            )
+        )
+        sys.exit(1)
+
     # Read input
     try:
-        with open(input_path, "r", encoding="utf-8") as f:
-            text = f.read()
+        text = infile.read_text(encoding="utf-8")
     except UnicodeDecodeError:
         console.print(
             Panel(
-                f"[red]Failed to read file as UTF-8: {args.input}[/red]\n\n"
+                f"[red]Failed to read file as UTF-8: {infile}[/red]\n\n"
                 "Please ensure the file is UTF-8 encoded.",
                 title="Error",
                 border_style="red",
@@ -321,16 +313,14 @@ def main() -> None:
                 border_style="yellow",
             )
         )
-        output_path = Path(args.output)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text("", encoding="utf-8")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text("", encoding="utf-8")
         return
 
     # Translate with spinner
-    backend_label = args.backend.upper()
-    if args.backend == "openai":
-        model_display = args.model or "glm-4-flash"
-        backend_label = f"OpenAI ({model_display})"
+    backend_label = backend.upper()
+    if backend == "openai":
+        backend_label = f"OpenAI ({be.model})"
 
     start_time = time.time()
     with Status(
@@ -339,10 +329,10 @@ def main() -> None:
         spinner="dots",
     ) as status:
         try:
-            result = backend.translate(
+            result = be.translate(
                 text,
-                source_lang=args.source_lang,
-                target_lang=args.target_lang,
+                source_lang=source_lang,
+                target_lang=target_lang,
             )
         except Exception as e:
             status.stop()
@@ -358,12 +348,10 @@ def main() -> None:
     elapsed = time.time() - start_time
 
     # Write output
-    output_path = Path(args.output)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output.parent.mkdir(parents=True, exist_ok=True)
     output_size = len(result["translated_text"])
     try:
-        with open(output_path, "w", encoding="utf-8") as f:
-            f.write(result["translated_text"])
+        output.write_text(result["translated_text"], encoding="utf-8")
     except OSError as e:
         console.print(
             Panel(
@@ -386,14 +374,25 @@ def main() -> None:
         Panel(
             f"[green]✓ Translation complete[/green]\n\n"
             f"  Backend:    {backend_label}\n"
-            f"  Input:      {args.input} ({input_size:,} chars)\n"
-            f"  Output:     {args.output} ({output_size:,} chars)\n"
+            f"  Input:      {infile} ({input_size:,} chars)\n"
+            f"  Output:     {output} ({output_size:,} chars)\n"
             f"{token_info}"
             f"  Duration:   {elapsed:.2f}s",
             title="Success",
             border_style="green",
         )
     )
+
+
+def main() -> None:
+    """Entry point for the fyfile CLI."""
+    # Route to config subcommand or default to translate
+    if len(sys.argv) > 1 and sys.argv[1] in ("config", "translate", "-h", "--help"):
+        app()
+    else:
+        # Default: prepend "translate" for backward-compatible CLI
+        sys.argv.insert(1, "translate")
+        app()
 
 
 if __name__ == "__main__":
