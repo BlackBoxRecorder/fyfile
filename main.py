@@ -202,6 +202,46 @@ def config_init() -> None:
 
 
 @app.command()
+def web(
+    port: Annotated[
+        int,
+        typer.Option(
+            "-p",
+            "--port",
+            help="Web server port (default: 7860).",
+        ),
+    ] = 7860,
+    share: Annotated[
+        bool,
+        typer.Option(
+            "--share",
+            help="Generate a public temporary link.",
+        ),
+    ] = False,
+) -> None:
+    """Launch the web translation UI in the default browser."""
+    try:
+        from translation.web import create_ui
+    except ImportError:
+        console.print(
+            Panel(
+                "[red]gradio is not installed.[/red]\n\n"
+                "Install it with: pip install fyfile[web]",
+                title="Error",
+                border_style="red",
+            )
+        )
+        sys.exit(1)
+
+    demo = create_ui()
+    demo.launch(
+        server_port=port,
+        share=share,
+        inbrowser=True,
+    )
+
+
+@app.command()
 def translate(
     infile: Annotated[
         Path,
@@ -395,7 +435,13 @@ def translate(
 def main() -> None:
     """Entry point for the fyfile CLI."""
     # Route to config subcommand or default to translate
-    if len(sys.argv) > 1 and sys.argv[1] in ("config", "translate", "-h", "--help"):
+    if len(sys.argv) > 1 and sys.argv[1] in (
+        "config",
+        "web",
+        "translate",
+        "-h",
+        "--help",
+    ):
         app()
     else:
         # Default: prepend "translate" for backward-compatible CLI

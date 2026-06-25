@@ -13,10 +13,11 @@ dependencies = [
     "openai>=2.43.0",
     "pyyaml>=6.0.3",
     "rich>=15.0.0",
-    "typer>=0.15.0",
+    "typer>=0.26.0",
 ]
 
 [project.optional-dependencies]
+web = ["gradio>=5.0"]
 dev = ["pytest>=8.0"]
 
 [project.scripts]

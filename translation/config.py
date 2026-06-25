@@ -79,16 +79,23 @@ def init_config(force: bool = False) -> str:
     return "error"
 
 
-def load_config() -> dict[str, Any]:
+def load_config(auto_create: bool = True) -> dict[str, Any]:
     """Load configuration from ~/.fyfile/config.yaml.
 
-    If the config file does not exist, it is automatically created with a
-    default template. Returns an empty dict if the file cannot be read.
+    Args:
+        auto_create: If True (default) and the config file does not exist,
+            it is automatically created with a default template. Set to
+            False when calling from read-only contexts (e.g. web UI
+            dropdown handlers) to avoid unintended filesystem side effects.
+
+    Returns an empty dict if the file cannot be read.
     """
     config_path = _resolve_config_path()
     if config_path is None:
         return {}
     if not config_path.exists():
+        if not auto_create:
+            return {}
         if not _write_config(config_path, DEFAULT_CONFIG_TEMPLATE):
             return {}
         logger.info("Created default config at %s", config_path)
